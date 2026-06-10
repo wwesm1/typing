@@ -1,0 +1,842 @@
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  #cyberapp {
+    background: #05070d;
+    min-height: 600px;
+    font-family: 'JetBrains Mono', monospace;
+    color: #00f5ff;
+    position: relative;
+    overflow: hidden;
+    border-radius: 12px;
+  }
+
+  canvas#rain {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    opacity: 0.25;
+    z-index: 0;
+  }
+
+  .skyline {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 180px;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.55;
+  }
+
+  .hud-top {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 18px 24px 0;
+  }
+
+  .hud-left, .hud-right {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .hud-label {
+    font-size: 10px;
+    color: #ff2bd6;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+
+  .hud-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #00f5ff;
+    text-shadow: 0 0 12px #00f5ff88;
+    letter-spacing: 2px;
+    line-height: 1;
+  }
+
+  .hud-value.wpm { font-size: 36px; color: #ff2bd6; text-shadow: 0 0 14px #ff2bd688; }
+
+  .hud-timer { font-size: 24px; font-weight: 700; color: #00f5ff; text-shadow: 0 0 10px #00f5ff66; }
+
+  .mode-btns {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .mode-btn {
+    background: transparent;
+    border: 1px solid #00f5ff44;
+    color: #00f5ff88;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    padding: 3px 8px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    border-radius: 3px;
+  }
+  .mode-btn.active, .mode-btn:hover {
+    border-color: #ff2bd6;
+    color: #ff2bd6;
+    background: #ff2bd611;
+  }
+
+  .typing-area {
+    position: relative;
+    z-index: 10;
+    max-width: 760px;
+    margin: 24px auto 0;
+    padding: 0 20px;
+  }
+
+  .panel-border {
+    border: 1px solid #00f5ff33;
+    border-radius: 8px;
+    padding: 28px 32px;
+    background: #0a0f1e99;
+    position: relative;
+  }
+
+  .panel-border::before {
+    content: '◈ DATA STREAM';
+    position: absolute;
+    top: -9px;
+    left: 20px;
+    background: #05070d;
+    padding: 0 8px;
+    font-size: 9px;
+    color: #00f5ff66;
+    letter-spacing: 3px;
+  }
+
+  .panel-border::after {
+    content: '▸ ACTIVE';
+    position: absolute;
+    top: -9px;
+    right: 20px;
+    background: #05070d;
+    padding: 0 8px;
+    font-size: 9px;
+    color: #ff2bd666;
+    letter-spacing: 3px;
+  }
+
+  #text-display {
+    font-size: 19px;
+    line-height: 1.9;
+    letter-spacing: 0.5px;
+    user-select: none;
+    min-height: 120px;
+    word-break: break-word;
+  }
+
+  .char { display: inline; position: relative; transition: color 0.08s; }
+  .char.correct { color: #00f5ff; text-shadow: 0 0 6px #00f5ff66; }
+  .char.incorrect { color: #ff4444; text-shadow: 0 0 6px #ff444466; animation: glitch 0.2s; }
+  .char.pending { color: #3a4a5a; }
+  .char.cursor-on { border-left: 2px solid #00f5ff; animation: cursor-pulse 1s infinite; margin-left: -1px; }
+
+  @keyframes cursor-pulse {
+    0%, 100% { border-color: #00f5ff; box-shadow: -2px 0 8px #00f5ff; }
+    50% { border-color: #00f5ff44; box-shadow: none; }
+  }
+
+  @keyframes glitch {
+    0% { transform: translate(0); }
+    25% { transform: translate(-2px, 1px); filter: hue-rotate(90deg); }
+    50% { transform: translate(2px, -1px); }
+    75% { transform: translate(-1px, 0); }
+    100% { transform: translate(0); }
+  }
+
+  @keyframes ripple {
+    0% { opacity: 0.6; transform: scale(0); }
+    100% { opacity: 0; transform: scale(3); }
+  }
+
+  #hidden-input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
+  .progress-wrap {
+    position: relative;
+    z-index: 10;
+    max-width: 760px;
+    margin: 12px auto 0;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .progress-bar-bg {
+    flex: 1;
+    height: 3px;
+    background: #1a0033;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00f5ff, #ff2bd6);
+    border-radius: 2px;
+    transition: width 0.3s;
+    box-shadow: 0 0 8px #00f5ff88;
+  }
+
+  .progress-label {
+    font-size: 10px;
+    color: #00f5ff44;
+    letter-spacing: 2px;
+    min-width: 60px;
+    text-align: right;
+  }
+
+  #start-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    background: #05070dcc;
+    border-radius: 12px;
+  }
+
+  .start-title {
+    font-size: 13px;
+    letter-spacing: 6px;
+    color: #ff2bd6;
+    opacity: 0.8;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+
+  .start-sub {
+    font-size: 11px;
+    color: #00f5ff55;
+    letter-spacing: 3px;
+    margin-bottom: 28px;
+  }
+
+  .start-btn {
+    background: transparent;
+    border: 1px solid #00f5ff66;
+    color: #00f5ff;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 10px 28px;
+    cursor: pointer;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    border-radius: 4px;
+  }
+
+  .start-btn:hover {
+    border-color: #ff2bd6;
+    color: #ff2bd6;
+    background: #ff2bd611;
+    box-shadow: 0 0 20px #ff2bd622;
+  }
+
+  #results-screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    background: #05070dee;
+    border-radius: 12px;
+    gap: 0;
+  }
+
+  .result-label { font-size: 10px; letter-spacing: 4px; color: #ff2bd688; margin-bottom: 4px; text-transform: uppercase; }
+  .result-wpm { font-size: 72px; font-weight: 700; color: #ff2bd6; text-shadow: 0 0 30px #ff2bd699; line-height: 1; margin-bottom: 16px; }
+  .result-stats { display: flex; gap: 32px; margin-bottom: 20px; }
+  .result-stat { text-align: center; }
+  .result-stat .val { font-size: 28px; font-weight: 500; color: #00f5ff; text-shadow: 0 0 10px #00f5ff66; }
+  .result-stat .lbl { font-size: 10px; color: #00f5ff44; letter-spacing: 2px; margin-top: 2px; }
+  .result-msg { font-size: 11px; letter-spacing: 5px; color: #ff2bd644; margin-bottom: 24px; text-transform: uppercase; }
+  #wpm-canvas { border: 1px solid #00f5ff22; border-radius: 4px; margin-bottom: 20px; }
+
+  .retry-btn {
+    background: transparent;
+    border: 1px solid #ff2bd666;
+    color: #ff2bd6;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 8px 24px;
+    cursor: pointer;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    border-radius: 4px;
+  }
+  .retry-btn:hover { background: #ff2bd611; box-shadow: 0 0 16px #ff2bd622; }
+
+  .kanji-layer {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+    overflow: hidden;
+  }
+
+  .kanji-item {
+    position: absolute;
+    font-size: 18px;
+    opacity: 0;
+    animation: kanji-flicker 4s infinite;
+  }
+
+  @keyframes kanji-flicker {
+    0%, 100% { opacity: 0; }
+    10% { opacity: 0.12; }
+    15% { opacity: 0.06; }
+    20% { opacity: 0.1; }
+    50% { opacity: 0; }
+  }
+
+  .scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #00f5ff11, #00f5ff22, #00f5ff11, transparent);
+    pointer-events: none;
+    z-index: 5;
+    animation: scan 8s linear infinite;
+  }
+
+  @keyframes scan {
+    0% { top: 0; opacity: 0.6; }
+    100% { top: 100%; opacity: 0.2; }
+  }
+
+  .ripple-dot {
+    position: absolute;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    border: 1px solid #00f5ff;
+    pointer-events: none;
+    z-index: 15;
+    animation: ripple 0.5s ease-out forwards;
+    transform-origin: center;
+    margin: -10px;
+  }
+
+  .screen-shake { animation: shake 0.15s; }
+  @keyframes shake {
+    0%, 100% { transform: translate(0); }
+    25% { transform: translate(-3px, 1px); }
+    75% { transform: translate(3px, -1px); }
+  }
+
+  .verified-flash {
+    position: absolute;
+    inset: 0;
+    background: #00f5ff08;
+    border: 1px solid #00f5ff33;
+    border-radius: 8px;
+    pointer-events: none;
+    z-index: 12;
+    animation: flash-out 0.6s forwards;
+  }
+
+  @keyframes flash-out {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+</style>
+
+<div id="cyberapp" tabindex="0">
+  <canvas id="rain"></canvas>
+
+  <div class="kanji-layer" id="kanji-layer"></div>
+
+  <svg class="skyline" viewBox="0 0 800 180" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="glow"><feGaussianBlur stdDeviation="2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <rect x="0" y="0" width="800" height="180" fill="#05070d"/>
+    <rect x="30" y="60" width="40" height="120" fill="#0d1525"/>
+    <rect x="35" y="50" width="30" height="15" fill="#0d1525"/>
+    <rect x="45" y="42" width="10" height="12" fill="#ff2bd644"/>
+    <rect x="80" y="40" width="50" height="140" fill="#0a1020"/>
+    <rect x="85" y="30" width="40" height="15" fill="#0a1020"/>
+    <rect x="100" y="20" width="10" height="15" fill="#00f5ff33"/>
+    <rect x="88" y="50" width="8" height="6" fill="#ff2bd655"/>
+    <rect x="98" y="60" width="8" height="6" fill="#00f5ff44"/>
+    <rect x="140" y="70" width="30" height="110" fill="#0d1525"/>
+    <rect x="180" y="30" width="60" height="150" fill="#080f1e"/>
+    <rect x="185" y="20" width="50" height="15" fill="#080f1e"/>
+    <rect x="200" y="10" width="20" height="14" fill="#ff2bd622"/>
+    <rect x="187" y="40" width="12" height="8" fill="#00f5ff55"/>
+    <rect x="207" y="40" width="12" height="8" fill="#ff2bd655"/>
+    <rect x="195" y="55" width="8" height="5" fill="#00f5ff33"/>
+    <rect x="250" y="50" width="35" height="130" fill="#0d1525"/>
+    <rect x="295" y="25" width="70" height="155" fill="#070e1d"/>
+    <rect x="300" y="12" width="60" height="16" fill="#070e1d"/>
+    <rect x="320" y="0" width="20" height="16" fill="#ff2bd633"/>
+    <rect x="298" y="35" width="12" height="8" fill="#00f5ff44"/>
+    <rect x="348" y="35" width="12" height="8" fill="#ff2bd644"/>
+    <rect x="315" y="50" width="10" height="6" fill="#00f5ff55"/>
+    <rect x="375" y="60" width="45" height="120" fill="#0c1323"/>
+    <rect x="430" y="35" width="55" height="145" fill="#08101f"/>
+    <rect x="440" y="60" width="8" height="5" fill="#ff2bd666"/>
+    <rect x="460" y="50" width="8" height="5" fill="#00f5ff55"/>
+    <rect x="495" y="55" width="40" height="125" fill="#0d1525"/>
+    <rect x="545" y="30" width="65" height="150" fill="#070e1d"/>
+    <rect x="550" y="50" width="10" height="7" fill="#00f5ff55"/>
+    <rect x="575" y="45" width="10" height="7" fill="#ff2bd644"/>
+    <rect x="620" y="65" width="35" height="115" fill="#0d1525"/>
+    <rect x="665" y="40" width="55" height="140" fill="#080f1e"/>
+    <rect x="670" y="55" width="8" height="6" fill="#00f5ff44"/>
+    <rect x="690" y="60" width="8" height="6" fill="#ff2bd655"/>
+    <rect x="730" y="50" width="40" height="130" fill="#0c1323"/>
+    <rect x="775" y="70" width="25" height="110" fill="#0d1525"/>
+    <line x1="0" y1="178" x2="800" y2="178" stroke="#00f5ff22" stroke-width="1"/>
+  </svg>
+
+  <div class="scan-line"></div>
+
+  <div class="hud-top">
+    <div class="hud-left">
+      <div class="hud-label">◈ system clock</div>
+      <div class="hud-timer" id="timer-display">60</div>
+      <div class="mode-btns">
+        <button class="mode-btn active" data-time="30" onclick="setTime(30)">30s</button>
+        <button class="mode-btn active" data-time="60" onclick="setTime(60)">60s</button>
+        <button class="mode-btn" data-time="120" onclick="setTime(120)">120s</button>
+      </div>
+    </div>
+    <div class="hud-right" style="text-align:right">
+      <div class="hud-label">◈ neural bandwidth</div>
+      <div class="hud-value wpm" id="wpm-display">—</div>
+      <div style="display:flex; gap:16px; justify-content:flex-end; margin-top:4px;">
+        <div>
+          <div class="hud-label">accuracy</div>
+          <div class="hud-value" id="acc-display" style="font-size:18px;">—</div>
+        </div>
+        <div>
+          <div class="hud-label">raw wpm</div>
+          <div class="hud-value" id="raw-display" style="font-size:18px; color:#9966ff; text-shadow:0 0 8px #9966ff66;">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="typing-area">
+    <div class="panel-border" id="typing-panel" onclick="focusInput()">
+      <div id="text-display"></div>
+      <input id="hidden-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+    </div>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progress-fill" style="width:0%"></div>
+    </div>
+    <div class="progress-label" id="progress-label">0 / 0</div>
+  </div>
+
+  <div id="start-overlay">
+    <div class="start-title">◈ Neural Link Terminal ◈</div>
+    <div class="start-sub">Tokyo Data Grid — Sector 7</div>
+    <button class="start-btn" onclick="startTest()">⟩ Initialize Stream ⟨</button>
+  </div>
+
+  <div id="results-screen">
+    <div class="result-label">◈ data stream complete ◈</div>
+    <div class="result-wpm" id="res-wpm">0</div>
+    <div class="result-label" style="margin-bottom:12px">words per minute</div>
+    <div class="result-stats">
+      <div class="result-stat">
+        <div class="val" id="res-acc">0%</div>
+        <div class="lbl">integrity</div>
+      </div>
+      <div class="result-stat">
+        <div class="val" id="res-raw">0</div>
+        <div class="lbl">raw wpm</div>
+      </div>
+      <div class="result-stat">
+        <div class="val" id="res-time">0s</div>
+        <div class="lbl">duration</div>
+      </div>
+    </div>
+    <div class="result-msg">[ system diagnostic complete ]</div>
+    <canvas id="wpm-canvas" width="480" height="80"></canvas>
+    <button class="retry-btn" onclick="resetTest()">⟩ New Stream ⟨</button>
+  </div>
+</div>
+
+<script>
+const PASSAGES = [
+  "Quantum processors operating at cryogenic temperatures enable Tokyo's central AI grid to simulate millions of predictive urban models in real time, adapting traffic flow, energy distribution, and crowd dynamics with sub-millisecond precision.",
+  "The Shibuya Neural Node processes over 3.2 exabytes of pedestrian movement data daily, optimizing traffic flow through adaptive holographic signals and predictive behavioral algorithms tuned to each district's unique population rhythms.",
+  "Neural interface implants, once the domain of black-market clinics in Shinjuku's underground, have become standard-issue hardware for grid workers, enabling seamless telepresence across Tokyo's 47 administrative sectors.",
+  "Black holes are regions of spacetime where gravity is so extreme that nothing, not even light or electromagnetic radiation, can escape once it crosses the event horizon, warping the fabric of spacetime itself.",
+  "The development of large language models accelerated dramatically between 2020 and 2024, as researchers discovered that scaling parameters by orders of magnitude produced emergent reasoning capabilities no one had explicitly programmed.",
+  "Tokyo's underground fiber-optic lattice, laid in 2031 during the Great Infrastructure Push, carries over 40 zettabytes of encrypted data per hour through 900 kilometers of self-repairing photonic conduit beneath the city.",
+  "Mitochondria, often described as the powerhouses of cells, generate adenosine triphosphate through oxidative phosphorylation, a process that converts chemical energy stored in nutrients into fuel that drives virtually every cellular function.",
+  "In 2047, the Akihabara Synthetic District became the world's first fully automated commercial zone, where every transaction, negotiation, and delivery was executed by autonomous systems without a single human intermediary.",
+  "Gravitational waves, first directly detected in 2015 by the LIGO observatory, are ripples in the curvature of spacetime generated by some of the most violent and energetic processes in the known universe.",
+  "The Hachiko Surveillance Mesh overlays augmented reality alerts across Shibuya Crossing, flagging anomalous behavioral patterns with color-coded holographic markers visible only to officers wearing authorized optical arrays.",
+  "Deep within Kabukicho's server district, cooling towers exhale condensed steam into the neon-soaked night sky, their rhythmic pulses matching the heartbeat of an AI governance system managing 14 million human lives.",
+  "Photosynthesis converts light energy, usually from the sun, into chemical energy stored in glucose molecules, releasing oxygen as a byproduct through a process fundamental to nearly all complex life on Earth.",
+  "The Osaka-Tokyo quantum rail corridor, operational since 2039, uses superconducting maglev technology to achieve transit speeds of 900 kilometers per hour, reducing cross-corridor business travel to under 20 minutes.",
+  "The human brain contains approximately 86 billion neurons, each forming thousands of synaptic connections, creating a network of staggering complexity that underlies consciousness, memory, emotion, and every voluntary action we perform.",
+  "Neon kanji advertisements flicker above the Harajuku data markets, their encrypted product signatures readable only by licensed commercial scanners — a city coded in light, selling futures no human could manually parse.",
+  "CRISPR-Cas9 gene editing technology allows scientists to modify DNA sequences with unprecedented precision, offering potential cures for genetic disorders while simultaneously raising profound ethical questions about the future of human biology.",
+  "Tokyo Bay's offshore server archipelago spans 12 floating platforms, each housing climate-controlled data centers cooled by deep ocean water extraction — the backbone of Japan's sovereign cloud computing infrastructure.",
+  "The observable universe spans approximately 93 billion light-years in diameter and contains an estimated two trillion galaxies, each harboring billions of stars, and yet represents only a fraction of what may exist beyond our detection.",
+  "Autonomous patrol drones swept silently through the Shinjuku corridors at 03:00, their infrared arrays cataloging every thermal signature against the city's master biometric registry in real time.",
+  "The speed of light in a vacuum is exactly 299,792,458 meters per second, a universal constant that forms the foundation of Einstein's theory of special relativity and defines the ultimate speed limit of the universe.",
+  "When rain hammered the neon-slicked streets of Akihabara, the augmented reality overlays dimmed by 30 percent automatically — a weather-adaptive protocol written by engineers who understood the city's rain was not merely atmospheric.",
+  "Protein folding, the process by which amino acid chains coil into their functional three-dimensional shapes, remained one of biology's greatest mysteries for decades until artificial intelligence cracked the structure prediction problem in 2020.",
+  "The Yotsuya Temporal Archive stores compressed records of every public surveillance frame captured in Tokyo since 2019, encoding 40 years of urban history into a single sub-basement quantum storage array the size of a gymnasium."
+];
+
+let currentText = '';
+let typed = '';
+let cursorPos = 0;
+let startTime = null;
+let timerDuration = 60;
+let timeLeft = 60;
+let timerInterval = null;
+let testActive = false;
+let totalTyped = 0;
+let correctTyped = 0;
+let wpmHistory = [];
+let wpmInterval = null;
+let lastWpmCheck = 0;
+let lastWpmCorrect = 0;
+
+const textDisplay = document.getElementById('text-display');
+const hiddenInput = document.getElementById('hidden-input');
+const timerDisplay = document.getElementById('timer-display');
+const wpmDisplay = document.getElementById('wpm-display');
+const accDisplay = document.getElementById('acc-display');
+const rawDisplay = document.getElementById('raw-display');
+const progressFill = document.getElementById('progress-fill');
+const progressLabel = document.getElementById('progress-label');
+
+function pickPassage() {
+  return PASSAGES[Math.floor(Math.random() * PASSAGES.length)];
+}
+
+function renderText() {
+  textDisplay.innerHTML = '';
+  for (let i = 0; i < currentText.length; i++) {
+    const span = document.createElement('span');
+    span.className = 'char';
+    if (i < typed.length) {
+      if (typed[i] === currentText[i]) {
+        span.classList.add('correct');
+      } else {
+        span.classList.add('incorrect');
+      }
+    } else {
+      span.classList.add('pending');
+    }
+    if (i === cursorPos) span.classList.add('cursor-on');
+    span.textContent = currentText[i] === ' ' ? '\u00a0' : currentText[i];
+    textDisplay.appendChild(span);
+  }
+  const pct = Math.min(100, Math.round((cursorPos / currentText.length) * 100));
+  progressFill.style.width = pct + '%';
+  progressLabel.textContent = cursorPos + ' / ' + currentText.length;
+}
+
+function updateHud() {
+  if (!startTime || !testActive) return;
+  const elapsed = (Date.now() - startTime) / 60000;
+  const wpm = elapsed > 0 ? Math.round(correctTyped / 5 / elapsed) : 0;
+  const rawWpm = elapsed > 0 ? Math.round(totalTyped / 5 / elapsed) : 0;
+  const acc = totalTyped > 0 ? Math.round((correctTyped / totalTyped) * 100) : 100;
+  wpmDisplay.textContent = wpm;
+  accDisplay.textContent = acc + '%';
+  rawDisplay.textContent = rawWpm;
+}
+
+function startTest() {
+  document.getElementById('start-overlay').style.display = 'none';
+  currentText = pickPassage();
+  typed = '';
+  cursorPos = 0;
+  totalTyped = 0;
+  correctTyped = 0;
+  wpmHistory = [];
+  timeLeft = timerDuration;
+  timerDisplay.textContent = timeLeft;
+  testActive = false;
+  startTime = null;
+  renderText();
+  hiddenInput.value = '';
+  hiddenInput.focus();
+}
+
+function setTime(t) {
+  if (testActive) return;
+  timerDuration = t;
+  timeLeft = t;
+  timerDisplay.textContent = t;
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.time) === t);
+  });
+}
+
+function focusInput() {
+  hiddenInput.focus();
+}
+
+hiddenInput.addEventListener('keydown', (e) => {
+  if (!testActive && e.key.length === 1) {
+    testActive = true;
+    startTime = Date.now();
+    lastWpmCheck = Date.now();
+    lastWpmCorrect = 0;
+    timerInterval = setInterval(() => {
+      timeLeft--;
+      timerDisplay.textContent = timeLeft;
+      if (timeLeft <= 0) {
+        clearInterval(timerInterval);
+        testActive = false;
+        showResults();
+      }
+    }, 1000);
+    wpmInterval = setInterval(() => {
+      if (!testActive) return;
+      const elapsed = (Date.now() - startTime) / 60000;
+      const wpm = elapsed > 0 ? Math.round(correctTyped / 5 / elapsed) : 0;
+      wpmHistory.push(wpm);
+      updateHud();
+    }, 1000);
+  }
+
+  if (e.key === 'Backspace') {
+    e.preventDefault();
+    if (typed.length > 0) {
+      typed = typed.slice(0, -1);
+      cursorPos = typed.length;
+      renderText();
+    }
+    return;
+  }
+
+  if (e.key.length === 1 && testActive) {
+    e.preventDefault();
+    const expected = currentText[typed.length];
+    const correct = e.key === expected;
+    typed += e.key;
+    cursorPos = typed.length;
+    totalTyped++;
+    if (correct) correctTyped++;
+
+    spawnRipple(e);
+    if (!correct) shakePanel();
+    if (typed.length === currentText.length) {
+      flashVerified();
+      currentText = pickPassage();
+      typed = '';
+      cursorPos = 0;
+    }
+    renderText();
+    updateHud();
+
+    if (typed.length > 0 && typed.length % 20 === 0 && correct) {
+      const prev = typed.slice(-21, -1);
+      if (!prev.includes(' ') === false) flashVerified();
+    }
+  }
+});
+
+function spawnRipple(e) {
+  const chars = textDisplay.querySelectorAll('.char');
+  const idx = Math.max(0, cursorPos - 1);
+  if (chars[idx]) {
+    const rect = chars[idx].getBoundingClientRect();
+    const appRect = document.getElementById('cyberapp').getBoundingClientRect();
+    const r = document.createElement('div');
+    r.className = 'ripple-dot';
+    r.style.left = (rect.left - appRect.left + rect.width / 2) + 'px';
+    r.style.top = (rect.top - appRect.top + rect.height / 2) + 'px';
+    document.getElementById('cyberapp').appendChild(r);
+    setTimeout(() => r.remove(), 500);
+  }
+}
+
+function shakePanel() {
+  const p = document.getElementById('typing-panel');
+  p.classList.remove('screen-shake');
+  void p.offsetWidth;
+  p.classList.add('screen-shake');
+}
+
+function flashVerified() {
+  const p = document.getElementById('typing-panel');
+  const f = document.createElement('div');
+  f.className = 'verified-flash';
+  p.appendChild(f);
+  setTimeout(() => f.remove(), 600);
+}
+
+function showResults() {
+  clearInterval(timerInterval);
+  clearInterval(wpmInterval);
+  testActive = false;
+  const elapsed = timerDuration;
+  const wpm = Math.round(correctTyped / 5 / (timerDuration / 60));
+  const rawWpm = Math.round(totalTyped / 5 / (timerDuration / 60));
+  const acc = totalTyped > 0 ? Math.round((correctTyped / totalTyped) * 100) : 100;
+  document.getElementById('res-wpm').textContent = wpm;
+  document.getElementById('res-acc').textContent = acc + '%';
+  document.getElementById('res-raw').textContent = rawWpm;
+  document.getElementById('res-time').textContent = timerDuration + 's';
+  drawWpmGraph();
+  const rs = document.getElementById('results-screen');
+  rs.style.display = 'flex';
+}
+
+function drawWpmGraph() {
+  const cv = document.getElementById('wpm-canvas');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#0a0f1e';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const data = wpmHistory.length > 1 ? wpmHistory : [0, 10, 20, 30, 40, 50, 45, 55, 60, 58];
+  const max = Math.max(...data, 10);
+  const w = cv.width, h = cv.height;
+  const pad = 10;
+  ctx.beginPath();
+  ctx.strokeStyle = '#ff2bd6';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#ff2bd6';
+  ctx.shadowBlur = 8;
+  data.forEach((v, i) => {
+    const x = pad + (i / (data.length - 1)) * (w - pad * 2);
+    const y = h - pad - (v / max) * (h - pad * 2);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  ctx.strokeStyle = '#00f5ff33';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.moveTo(pad, h - pad - (max * 0.5 / max) * (h - pad * 2));
+  ctx.lineTo(w - pad, h - pad - (max * 0.5 / max) * (h - pad * 2));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#00f5ff44';
+  ctx.font = '9px JetBrains Mono, monospace';
+  ctx.fillText('WPM', pad, 18);
+  ctx.fillText(Math.round(max), pad, h - pad - (max / max) * (h - pad * 2) + 4);
+}
+
+function resetTest() {
+  document.getElementById('results-screen').style.display = 'none';
+  clearInterval(timerInterval);
+  clearInterval(wpmInterval);
+  testActive = false;
+  typed = '';
+  cursorPos = 0;
+  totalTyped = 0;
+  correctTyped = 0;
+  wpmHistory = [];
+  timeLeft = timerDuration;
+  timerDisplay.textContent = timeLeft;
+  wpmDisplay.textContent = '—';
+  accDisplay.textContent = '—';
+  rawDisplay.textContent = '—';
+  progressFill.style.width = '0%';
+  currentText = pickPassage();
+  renderText();
+  hiddenInput.value = '';
+  hiddenInput.focus();
+}
+
+const rainCanvas = document.getElementById('rain');
+const rctx = rainCanvas.getContext('2d');
+let drops = [];
+
+function initRain() {
+  rainCanvas.width = rainCanvas.offsetWidth;
+  rainCanvas.height = rainCanvas.offsetHeight;
+  drops = [];
+  const cols = Math.floor(rainCanvas.width / 14);
+  for (let i = 0; i < cols; i++) {
+    drops.push({
+      x: i * 14 + Math.random() * 10,
+      y: Math.random() * rainCanvas.height,
+      speed: 2 + Math.random() * 3,
+      len: 10 + Math.random() * 20,
+      opacity: 0.2 + Math.random() * 0.4
+    });
+  }
+}
+
+function drawRain() {
+  rctx.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
+  drops.forEach(d => {
+    const grad = rctx.createLinearGradient(d.x, d.y - d.len, d.x + 1, d.y);
+    grad.addColorStop(0, 'transparent');
+    grad.addColorStop(1, `rgba(0,245,255,${d.opacity})`);
+    rctx.fillStyle = grad;
+    rctx.fillRect(d.x, d.y - d.len, 1.5, d.len);
+    d.y += d.speed;
+    if (d.y > rainCanvas.height + d.len) {
+      d.y = -d.len;
+      d.x = Math.random() * rainCanvas.width;
+    }
+  });
+  requestAnimationFrame(drawRain);
+}
+
+const KANJI = ['東', '京', '未', '来', '電', '脳', '光', '雨', '霧', '網', '機', '界', '闇', '星', '命', '波', '力', '核', '塔', '幻'];
+function spawnKanji() {
+  const layer = document.getElementById('kanji-layer');
+  const el = document.createElement('div');
+  el.className = 'kanji-item';
+  el.style.left = Math.random() * 95 + '%';
+  el.style.top = Math.random() * 90 + '%';
+  el.style.color = Math.random() > 0.5 ? '#ff2bd6' : '#00f5ff';
+  el.style.fontSize = (12 + Math.random() * 16) + 'px';
+  el.style.animationDelay = (Math.random() * 3) + 's';
+  el.style.animationDuration = (3 + Math.random() * 5) + 's';
+  el.textContent = KANJI[Math.floor(Math.random() * KANJI.length)];
+  layer.appendChild(el);
+  if (layer.children.length > 30) layer.removeChild(layer.children[0]);
+}
+
+setInterval(spawnKanji, 800);
+
+window.addEventListener('resize', () => {
+  initRain();
+});
+
+initRain();
+drawRain();
+setTime(60);
+startTest();
+</script>
